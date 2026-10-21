@@ -1,0 +1,43 @@
+# takk — scroll animasyonu
+
+takk sitesine eklenecek 3D scroll animasyon bölümü (Three.js + GSAP ScrollTrigger). Build adımı yok.
+
+## Çalıştırma
+
+GLB modelleri `fetch` ile yüklendiği için dosyayı doğrudan açmak yerine yerel sunucu gerekir:
+
+```bash
+cd takk
+python3 -m http.server 8000
+# http://localhost:8000
+```
+
+## Sahne akışı (scroll ile)
+
+1. **Hero** — kutu ekranın ortasında dik durur, arkada dev "takk" yazısı.
+2. **Kutu sağa kayar**, çekilirken hafif geriye yatar, sonra **yan devrilir** (küçük sekme ile).
+3. **Tablet kutunun ağzından** madeni para gibi yuvarlanarak çıkar ve boşluğa düşer.
+4. **Sayfa aşağı iner**, tablet dönerek eşlik eder; bilgiler sırayla solda/sağda belirir,
+   tablet her seferinde metnin karşı tarafına kayar.
+5. **Tablet düzleşir ve ekrana yaklaşır** — "Tek tablet. Tam ferahlık."
+
+Devamı (`section.next`) sonra tasarlanacak.
+
+## Dosyalar
+
+| Dosya | Açıklama |
+| --- | --- |
+| `index.html` | Bölüm işaretlemesi (`section.takk-scroll`) ve metinler |
+| `css/style.css` | Stil; `.takk-scroll` yüksekliği animasyonun scroll uzunluğunu belirler |
+| `js/main.js` | 3D sahne + scroll zaman çizelgesi (`buildTimeline`) |
+| `models/*.web.glb` | Web için sıkıştırılmış modeller (1024px WebP doku) |
+| `models/source/` | Meshy'den gelen orijinal modeller |
+| `vendor/` | three@0.169.0 ve gsap@3.12.5 (yerel kopya) |
+
+## Ayar noktaları (`js/main.js`)
+
+- Zamanlama: `buildTimeline()` içindeki sayılar zaman çizelgesi konumlarıdır (toplam ~10 birim).
+- `L.boxEndX` — kutunun sağa gideceği mesafe.
+- `DESCENT` — aşağı iniş mesafesi.
+- `PILL_START_SCALE` / `PILL_MID_SCALE` — tabletin boyutu.
+- Bilgi metinleri `index.html` içindeki `.info` elemanlarıdır; sayı değişirse zamanlama otomatik bölünür.
