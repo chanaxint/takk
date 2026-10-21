@@ -39,7 +39,7 @@ sun.shadow.radius = 6;
 scene.add(sun);
 scene.add(sun.target);
 
-const GROUND = -1.25;
+const GROUND = -1.6;
 
 // Sadece gölgeyi gösteren görünmez zemin
 const ground = new THREE.Mesh(
@@ -70,7 +70,8 @@ pillRoot.add(pillSpin);
 pillRoot.visible = false;
 scene.add(pillRoot);
 
-const PILL_START_SCALE = 0.24;
+const BOX_SCALE = 1.4; // kutunun ekrandaki boyutu
+const PILL_START_SCALE = 0.15; // kutudan çıkarken küçük, inişte büyür
 const PILL_MID_SCALE = 0.55;
 
 // Aşağı inerken hareket hissi veren nane baloncukları
@@ -119,13 +120,17 @@ function computeLayout() {
   const aspect = w / h;
   const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
-  // Dar ekranlarda kamerayı geri çek
-  L.camDist = aspect < 1 ? 10 / Math.max(aspect, 0.42) * 0.62 : 10;
+  // Dar ekranlarda kamerayı geri çek: devrilmiş kutu ekrana sığsın
+  L.camDist = Math.max(10, 2.4 / (tan * Math.max(aspect, 0.4)));
   const halfW = L.camDist * tan * aspect;
 
   L.aspect = aspect;
   L.boxStartX = 0;
-  L.boxEndX = Math.min(halfW * 0.85, 4); // kutunun sağa kayacağı yer
+  // kutunun sağa kayacağı yer: dik dururken ekrandan taşmasın,
+  // devrildikten sonra sol ucu da ekranda kalsın
+  const maxRight = halfW - BOX.w * 0.65;
+  const minRight = -halfW + BOX.h + BOX.w * 0.5 + 0.2;
+  L.boxEndX = Math.max(Math.min(halfW * 0.85, maxRight), Math.min(minRight, maxRight));
   L.pillSide = Math.min(halfW * 0.32, 1.6); // bilgi yazıları açıkken hap'ın kayması
   if (aspect < 0.8) L.pillSide = 0;
 
@@ -170,8 +175,12 @@ const gltfLoader = new GLTFLoader(manager);
 const load = (url) =>
   new Promise((res, rej) => gltfLoader.load(url, (g) => res(g.scene), undefined, rej));
 
-function prepare(model) {
-  // Modeli orijine ortala, gölge ve malzeme ayarları
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+function prepare(model, scale = 1) {
+  // Modeli ölçekle, orijine ortala, gölge ve malzeme ayarları
+  model.scale.setScalar(scale);
+  model.updateMatrixWorld(true);
   const box3 = new THREE.Box3().setFromObject(model);
   const center = box3.getCenter(new THREE.Vector3());
   model.position.sub(center);
@@ -182,6 +191,14 @@ function prepare(model) {
       // Meshy çıktısı metalness=1 geliyor; karton/tablet için gerçekçi değil
       o.material.metalness = 0;
       o.material.envMapIntensity = 0.9;
+      // eğik açılarda yazıların bulanıklaşmaması için anizotropik filtre
+      for (const key of ['map', 'normalMap', 'metalnessMap', 'roughnessMap']) {
+        const tex = o.material[key];
+        if (tex) {
+          tex.anisotropy = MAX_ANISO;
+          tex.needsUpdate = true;
+        }
+      }
     }
   });
   return box3.getSize(new THREE.Vector3());
@@ -190,7 +207,7 @@ function prepare(model) {
 document.body.classList.add('is-loading');
 
 Promise.all([load('models/box.web.glb'), load('models/pill.web.glb')]).then(([boxModel, pillModel]) => {
-  const size = prepare(boxModel);
+  const size = prepare(boxModel, BOX_SCALE);
   BOX.w = size.x;
   BOX.h = size.y;
   BOX.d = size.z;
@@ -223,6 +240,9 @@ function initPose() {
 /* ------------------------------------------------------------------
    Scroll zaman çizelgesi (toplam ~10 birim)
 ------------------------------------------------------------------ */
+const TAU = Math.PI * 2;
+const PILL_TILT = 0.35;
+
 function buildTimeline() {
   const $ = (s) => document.querySelector(s);
   const infos = gsap.utils.toArray('.info');
@@ -263,13 +283,13 @@ function buildTimeline() {
       2.55
     )
     // dışarı çıkarken madeni para gibi yuvarlanır
-    .to(pillSpin.rotation, { z: 5.5, duration: 0.8, ease: 'power2.out' }, 2.55)
-    // ağızdan sekip boşluğa düşer
+    .to(pillSpin.rotation, { z: TAU, duration: 0.8, ease: 'power2.out' }, 2.55)
+    // ağızdan sekip boşluğa düşer (düşerken tam bir takla)
     .to(pillRoot.position, { x: () => L.mouth.x - 0.9, z: 0.6, duration: 0.9, ease: 'power1.out' }, 3.35)
     .to(pillRoot.position, { y: () => L.mouth.y + 0.35, duration: 0.3, ease: 'power1.out' }, 3.35)
     .to(pillRoot.position, { y: GROUND - 0.6, duration: 0.5, ease: 'power2.in' }, 3.65)
     .to(pillRoot.rotation, { y: 0, duration: 0.9 }, 3.35)
-    .to(pillSpin.rotation, { x: -1.2, z: 7, duration: 0.9, ease: 'power1.in' }, 3.35)
+    .to(pillSpin.rotation, { x: -TAU, duration: 0.9, ease: 'power1.in' }, 3.35)
     .fromTo('#dropCaption', { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.4 }, 2.6)
     .to('#dropCaption', { autoAlpha: 0, y: -30, duration: 0.4 }, 4.1)
 
@@ -279,7 +299,8 @@ function buildTimeline() {
     .fromTo(state, { pillRel: GROUND - 0.6 }, { pillRel: 0, duration: 1.4, ease: 'sine.inOut', immediateRender: false }, 4.15)
     .to(pillRoot.position, { z: 0, duration: 1.4, ease: 'sine.inOut' }, 4.15)
     .to(pillRoot.scale, { x: PILL_MID_SCALE, y: PILL_MID_SCALE, z: PILL_MID_SCALE, duration: 1.4, ease: 'power2.out' }, 4.15)
-    .to(pillSpin.rotation, { x: -1.2 + Math.PI * 4, y: Math.PI * 2, z: 7 + Math.PI, duration: 4.6 }, 4.15)
+    // iniş pozu: hafif eğik, böylece dönerken kalınlığı görünür
+    .to(pillSpin.rotation, { x: -TAU - PILL_TILT, duration: 0.6, ease: 'sine.inOut' }, 4.15)
     .to('#bgWord', { autoAlpha: 0, duration: 0.6 }, 4.15);
 
   // bilgiler sırayla sol/sağ; hap metnin karşı tarafına kayar
@@ -290,12 +311,15 @@ function buildTimeline() {
     const fromX = isLeft ? -50 : 50;
     tl.fromTo(el, { autoAlpha: 0, x: fromX }, { autoAlpha: 1, x: 0, duration: 0.3, ease: 'power2.out' }, t)
       .to(el, { autoAlpha: 0, x: -fromX * 0.4, duration: 0.25, ease: 'power2.in' }, t + slot - 0.35)
-      .to(pillRoot.position, { x: () => (isLeft ? 1 : -1) * L.pillSide, duration: slot * 0.6, ease: 'sine.inOut', overwrite: false }, t - 0.1);
+      .to(pillRoot.position, { x: () => (isLeft ? 1 : -1) * L.pillSide, duration: slot * 0.6, ease: 'sine.inOut', overwrite: false }, t - 0.1)
+      // her bilgide tam 360° dönüş; her tur aynı pozda biter
+      .fromTo(pillSpin.rotation, { y: TAU * i }, { y: TAU * (i + 1), duration: slot, ease: 'power1.inOut', immediateRender: false }, t - 0.1);
   });
 
   /* --- 5) Hap düzleşip ekrana yaklaşır --- */
   tl.to(pillRoot.position, { x: 0, duration: 0.6, ease: 'sine.inOut' }, 8.85)
-    .to(pillSpin.rotation, { x: Math.PI * 6, y: Math.PI * 2, z: Math.PI * 4, duration: 1.2, ease: 'power2.out' }, 8.85)
+    // son tam takla ile yüzü kameraya döner (tüm açılar 2π'nin katı = düz)
+    .to(pillSpin.rotation, { x: -TAU * 2, duration: 1.2, ease: 'power2.out' }, 8.85)
     .to(pillRoot.position, { z: () => L.camDist - L.fillDist, duration: 1.2, ease: 'power2.inOut' }, 8.9)
     .fromTo('#finale', { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.4 }, 9.6)
     .to({}, { duration: 0.3 }); // sonda küçük bir bekleme

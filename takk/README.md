@@ -30,7 +30,7 @@ Devamı (`section.next`) sonra tasarlanacak.
 | `index.html` | Bölüm işaretlemesi (`section.takk-scroll`) ve metinler |
 | `css/style.css` | Stil; `.takk-scroll` yüksekliği animasyonun scroll uzunluğunu belirler |
 | `js/main.js` | 3D sahne + scroll zaman çizelgesi (`buildTimeline`) |
-| `models/*.web.glb` | Web için sıkıştırılmış modeller (1024px WebP doku) |
+| `models/*.web.glb` | Web için sıkıştırılmış modeller (2048px WebP doku) |
 | `models/source/` | Meshy'den gelen orijinal modeller |
 | `vendor/` | three@0.169.0 ve gsap@3.12.5 (yerel kopya) |
 
@@ -39,5 +39,7 @@ Devamı (`section.next`) sonra tasarlanacak.
 - Zamanlama: `buildTimeline()` içindeki sayılar zaman çizelgesi konumlarıdır (toplam ~10 birim).
 - `L.boxEndX` — kutunun sağa gideceği mesafe.
 - `DESCENT` — aşağı iniş mesafesi.
-- `PILL_START_SCALE` / `PILL_MID_SCALE` — tabletin boyutu.
+- `BOX_SCALE` — kutunun boyutu.
+- `PILL_START_SCALE` / `PILL_MID_SCALE` — tabletin kutudan çıkarkenki ve inişteki boyutu.
+- Tablet her bilgi metninde tam 360° döner; dönüş açıları hep 2π katlarında biter.
 - Bilgi metinleri `index.html` içindeki `.info` elemanlarıdır; sayı değişirse zamanlama otomatik bölünür.
