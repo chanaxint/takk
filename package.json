@@ -1,0 +1,14 @@
+{
+  "name": "takk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "takk scroll animasyonu",
+  "scripts": {
+    "dev": "node dev-server.mjs --open",
+    "start": "node dev-server.mjs",
+    "update": "git pull"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

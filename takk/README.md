@@ -4,13 +4,15 @@ takk sitesine eklenecek 3D scroll animasyon bölümü (Three.js + GSAP ScrollTri
 
 ## Çalıştırma
 
-GLB modelleri `fetch` ile yüklendiği için dosyayı doğrudan açmak yerine yerel sunucu gerekir:
+Gerekenler: [Node.js](https://nodejs.org) (18+) ve [Git](https://git-scm.com). `npm install` gerekmez.
 
 ```bash
-cd takk
-python3 -m http.server 8000
-# http://localhost:8000
+npm run dev      # sunucuyu başlatır, tarayıcıyı açar (http://localhost:8000)
+npm run update   # son değişiklikleri çeker (git pull)
 ```
+
+Komutlar repo kök klasöründe çalıştırılır. Dosya kaydedildiğinde sayfa kendiliğinden yenilenir.
+Farklı port için (PowerShell): `$env:PORT=8080; npm run dev`
 
 ## Sahne akışı (scroll ile)
 
