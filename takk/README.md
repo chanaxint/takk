@@ -47,7 +47,8 @@ Devamı (`section.next`) sonra tasarlanacak.
 - Sondaki çevirme: `DRAG_SPEED`.
 - `BOX_SCALE` — kutunun boyutu; `L.boxEndX` — sağa gideceği mesafe.
 - Hap düşüşü: `RELEASE` (ağızdan çıkış anı), `GRAVITY`, `VEL_KEEP` (kutudan alınan hız),
-  `TOWARD_CAM` (öne doğru hız), `TUMBLE` (takla hızı).
+  `EXIT_PUSH` (ağızdan dışarı itme), `DRAG_H` (yatay direnç), `TUMBLE` (takla hızı).
+- Bilgi metinlerinde salınım: `L.pillSide` (genlik), `updateSway()` (yatma miktarı).
 - `DESCENT` — aşağı iniş mesafesi.
 - `PILL_START_SCALE` / `PILL_MID_SCALE` — tabletin kutudan çıkarkenki ve inişteki boyutu.
 - Bilgi metinleri `index.html` içindeki `.info` elemanlarıdır; sayı değişirse zamanlama otomatik bölünür.

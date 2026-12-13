@@ -82,7 +82,7 @@ pillRoot.visible = false;
 scene.add(pillRoot);
 
 const BOX_SCALE = 1.4; // kutunun ekrandaki boyutu
-const PILL_START_SCALE = 0.17; // kutudan çıkarken küçük, inişte büyür
+const PILL_START_SCALE = 0.13; // kutudan küçük çıkar, düştükten sonra büyür
 const PILL_MID_SCALE = 0.55;
 
 // Aşağı inerken hareket hissi veren nane baloncukları
@@ -123,7 +123,7 @@ const bubbles = (() => {
 // fallT: devrilme başladığından beri geçen süre (zaman çizelgesi birimi)
 // settle: 0 = hap serbest düşüyor, 1 = hap kameraya yerleşti
 // pillX / pillZ: hap yerleştikten sonraki yatay konum ve derinlik
-const state = { camY: 0, fallT: -1, settle: 0, pillX: 0, pillY: 0, pillZ: 0, introAngle: 0, dragOK: 0 };
+const state = { camY: 0, fallT: -1, settle: 0, pillX: 0, pillY: 0, pillZ: 0, introAngle: 0, dragOK: 0, sway: 0, swayN: 0 };
 const BOX = { w: 1, h: 1.9, d: 0.6 };
 const L = {}; // ekran boyutuna bağlı yerleşim değerleri
 
@@ -191,9 +191,10 @@ const CAM_RAMP_DIST = (DESCENT * CAM_RAMP) / DESCENT_DUR; // rampa sonunda hız 
 const GRAVITY = 110; // kutunun devrilme hızıyla uyumlu
 const TERMINAL = (2 * DESCENT) / DESCENT_DUR; // = kameranın rampa sonundaki hızı
 const DRAG = GRAVITY / TERMINAL;
+const DRAG_H = 3; // yatay hava direnci (düşük: hap ağızdan net şekilde uzaklaşsın)
 const VEL_KEEP = 0.45; // kutudan devralınan hızın oranı (sürtünme payı)
 const TUMBLE = 5; // düşerken takla hızı (rad / birim)
-const TOWARD_CAM = 1.5; // ağızdan çıkarken öne (kameraya) doğru hız: kutunun arkasında kalmasın
+const EXIT_PUSH = 3; // ağızdan dışarı, kutu ekseni boyunca itme: hap kutunun ucundan dışarı düşer
 
 const fallEase = gsap.parseEase('power3.in');
 const boxAngleAt = (ft) => (Math.PI / 2) * fallEase(THREE.MathUtils.clamp(ft / FALL_DUR, 0, 1));
@@ -238,7 +239,9 @@ function computeRelease() {
   attachedPose(RELEASE - dt, prev, _q);
   attachedPose(RELEASE, REL.pos, REL.quat);
   REL.vel.subVectors(REL.pos, prev).divideScalar(dt).multiplyScalar(VEL_KEEP);
-  REL.vel.z += TOWARD_CAM;
+  // kutunun ekseni (ağzın baktığı yön) boyunca dışarı it
+  REL.vel.addScaledVector(_v.set(0, 1, 0).applyQuaternion(REL.quat), EXIT_PUSH);
+  REL.vel.z += 0.8; // hafif öne: ağız ucu kameradan uzakta, kutunun arkasına düşmesin
   // kutunun dönme ekseni (yaw uygulanmış z) ve o anki açısal hızı
   REL.axis.set(0, 0, 1).applyAxisAngle(AXIS_Y, BOX_YAW);
   REL.spin = (boxAngleAt(RELEASE) - boxAngleAt(RELEASE - dt)) / dt;
@@ -248,10 +251,11 @@ function computeRelease() {
 function freePose(ft, outPos, outQuat) {
   const t = ft - RELEASE;
   const e = (1 - Math.exp(-DRAG * t)) / DRAG;
+  const eh = (1 - Math.exp(-DRAG_H * t)) / DRAG_H;
   outPos.set(
-    REL.pos.x + REL.vel.x * e,
+    REL.pos.x + REL.vel.x * eh,
     REL.pos.y - TERMINAL * t + (REL.vel.y + TERMINAL) * e,
-    REL.pos.z + REL.vel.z * e
+    REL.pos.z + REL.vel.z * eh
   );
   // kutudan aldığı dönüşle devam eder, üstüne öne doğru takla
   outQuat.setFromAxisAngle(REL.axis, REL.spin * 0.6 * t);
@@ -259,10 +263,28 @@ function freePose(ft, outPos, outQuat) {
   outQuat.multiply(_qa).multiply(REL.quat);
 }
 
+// Bilgi metinleri boyunca sarkaç gibi kesintisiz salınım:
+// her metnin ortasında hap metnin karşı tarafında en uçta, arada hiç durmadan geçer.
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const sw = { x: 0, roll: 0 };
+function updateSway() {
+  const n = state.swayN;
+  const tau = state.sway;
+  if (n <= 0 || tau <= 0 || tau >= n) {
+    sw.x = sw.roll = 0;
+    return;
+  }
+  // baş ve sonda genliği yumuşakça aç/kapat
+  const env = THREE.MathUtils.smoothstep(tau, 0, 0.6) * THREE.MathUtils.smoothstep(n - tau, 0, 0.6);
+  sw.x = L.pillSide * Math.sin(Math.PI * tau) * env;
+  sw.roll = -0.22 * Math.cos(Math.PI * tau) * env;
+}
+
 const _fp = new THREE.Vector3();
 const _fq = new THREE.Quaternion();
 
 function updatePill() {
+  updateSway();
   const ft = state.fallT;
   pillRoot.visible = ft > 0;
   if (ft <= 0) return;
@@ -281,11 +303,14 @@ function updatePill() {
   }
   // kamera takibine yumuşak geçiş: fizikten hedef poza karışım
   pillRoot.position.set(
-    THREE.MathUtils.lerp(_fp.x, state.pillX, s),
+    THREE.MathUtils.lerp(_fp.x, state.pillX + sw.x, s),
     THREE.MathUtils.lerp(_fp.y, state.camY + state.pillY, s),
     THREE.MathUtils.lerp(_fp.z, state.pillZ, s)
   );
   pillRoot.quaternion.slerpQuaternions(_fq, ID_QUAT, s);
+  // salınırken hareket yönüne doğru hafifçe yatar
+  _qa.setFromAxisAngle(AXIS_Z, sw.roll * s);
+  pillRoot.quaternion.premultiply(_qa);
 }
 
 /* ------------------------------------------------------------------
@@ -421,7 +446,8 @@ function buildTimeline() {
   tl.fromTo(state, { camY: 0 }, { camY: -CAM_RAMP_DIST, duration: CAM_RAMP, ease: 'power1.in', immediateRender: false }, DS)
     .to(state, { camY: -DESCENT, duration: DESCENT_DUR - CAM_RAMP, ease: 'power1.out' }, DS + CAM_RAMP)
     .to(state, { settle: 1, duration: 1.4, ease: 'sine.inOut' }, DS)
-    .to(pillRoot.scale, { x: PILL_MID_SCALE, y: PILL_MID_SCALE, z: PILL_MID_SCALE, duration: 1.4, ease: 'power2.out' }, DS)
+    // düştükten sonra kameraya gelirken yavaşça büyür
+    .to(pillRoot.scale, { x: PILL_MID_SCALE, y: PILL_MID_SCALE, z: PILL_MID_SCALE, duration: 1.3, ease: 'sine.inOut' }, DS + 0.15)
     // iniş pozu: hafif eğik, böylece dönerken kalınlığı görünür
     .to(pillSpin.rotation, { x: -PILL_TILT, duration: 1.2, ease: 'sine.inOut' }, DS)
     // "Tanışın" yazısı ilk bilgi gelmeden tamamen kaybolur (üst üste binmesin)
@@ -431,13 +457,16 @@ function buildTimeline() {
 
   // bilgiler sırayla sol/sağ; hap metnin karşı tarafına kayar
   const slot = DESCENT_DUR / infos.length;
+  // salınım fazı: her metnin ortasında (sway = i + 0.5) hap en uçta.
+  // Sıralama sol/sağ dönüşümlü olduğu için sin işareti tarafı belirler (sol metin → hap sağda)
+  state.swayN = infos.length;
+  tl.fromTo(state, { sway: 0 }, { sway: infos.length, duration: slot * infos.length, immediateRender: false }, DS + 0.4);
   infos.forEach((el, i) => {
     const t = DS + 0.5 + i * slot;
     const isLeft = el.classList.contains('info--left');
     const fromX = isLeft ? -50 : 50;
     tl.fromTo(el, { autoAlpha: 0, x: fromX }, { autoAlpha: 1, x: 0, duration: 0.3, ease: 'power2.out' }, t)
       .to(el, { autoAlpha: 0, x: -fromX * 0.4, duration: 0.25, ease: 'power2.in' }, t + slot - 0.35)
-      .to(state, { pillX: () => (isLeft ? 1 : -1) * L.pillSide, duration: slot * 0.6, ease: 'sine.inOut' }, t - 0.1)
       // her bilgide tam 360° dönüş; her tur aynı pozda biter
       .fromTo(pillSpin.rotation, { y: TAU * i }, { y: TAU * (i + 1), duration: slot, ease: 'power1.inOut', immediateRender: false }, t - 0.1);
   });
