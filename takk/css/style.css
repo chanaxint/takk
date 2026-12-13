@@ -135,7 +135,13 @@ body.is-loading { overflow: hidden; }
 .hero, .drop-caption, .info, .finale, .scroll-hint, .progress {
   position: absolute;
   z-index: 3;
+  pointer-events: none; /* sondaki sürükleme kanvasa ulaşsın */
 }
+
+/* sonda hap sürüklenebilir */
+.stage-canvas { touch-action: pan-y; }
+.takk-stage.is-draggable .stage-canvas { cursor: grab; }
+.takk-stage.is-dragging .stage-canvas { cursor: grabbing; }
 
 .eyebrow {
   font-size: 12px;
@@ -239,11 +245,25 @@ body.is-loading { overflow: hidden; }
 }
 
 .finale {
-  left: 0; right: 0;
-  bottom: 12vh;
-  text-align: center;
+  /* masaüstünde solda, hap sağda */
+  left: clamp(16px, 7vw, 120px);
+  top: 0;
+  bottom: 0;
+  max-width: 38vw;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   opacity: 0;
 }
+.finale__hint {
+  margin-top: 22px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--mint-700);
+}
+.finale__hint span { font-size: 16px; margin-right: 6px; }
 .finale h2 {
   font-size: clamp(36px, 5vw, 76px);
   line-height: 1;
@@ -282,6 +302,14 @@ body.is-loading { overflow: hidden; }
   .info p { font-size: 15px; }
   .drop-caption { top: 14vh; right: 16px; }
   .progress, .scroll-hint { display: none; }
+  /* mobilde hap üstte, yazı altta */
+  .finale {
+    left: 16px; right: 16px;
+    top: auto;
+    bottom: 8vh;
+    max-width: none;
+    text-align: center;
+  }
 }
 
 /* ---------- Sonraki bölüm (placeholder) ---------- */

@@ -17,13 +17,14 @@ Farklı port için (PowerShell): `$env:PORT=8080; npm run dev`
 ## Sahne akışı (scroll ile)
 
 0. **Açılış** — kutunun üst kısmı ekranın alt ortasında, büyük ve tam karşıdan; üstünde slogan.
-   Scroll'la kutu bir tur dönerek küçülür ve yerine oturur, arkada dev "takk" yazısı belirir.
+   Scroll'la kutu çapraz bir eksende bir tur dönerek küçülür ve yerine oturur, arkada dev "takk" yazısı belirir.
 1. **Kutu sağa kayar**, çekilirken hafif geriye yatar.
 2. **Kutu yan devrilir** (küçük sekme ile).
 3. **Tablet devrilen kutunun içinden düşer** — kutuyla birlikte döner, ağızdan kayar, kutunun hızını
    alıp yerçekimiyle takla atarak aşağı düşer. Kamera onu yakalar.
 4. **Sayfa aşağı iner**, tablet her bilgi metninde tam 360° döner; bilgiler sırayla solda/sağda belirir.
 5. **Tablet düzleşir ve ekrana yaklaşır** — "Tek tablet. Tam ferahlık."
+   Sonda tablet fareyle/parmakla tutulup çevrilebilir (bırakınca ataletle yavaşlar).
 
 Devamı (`section.next`) sonra tasarlanacak.
 
@@ -41,7 +42,9 @@ Devamı (`section.next`) sonra tasarlanacak.
 ## Ayar noktaları (`js/main.js`)
 
 - Zamanlama: `buildTimeline()` içindeki sayılar zaman çizelgesi konumlarıdır (toplam ~10 birim).
-- Açılış: `INTRO_SCALE` (büyüklük), `INTRO_TOP_Y` (kutu üst kenarının yüksekliği), `INTRO_SPIN` (dönüş miktarı).
+- Açılış: `INTRO_SCALE` (büyüklük), `INTRO_TOP_Y` (kutu üst kenarının yüksekliği), `INTRO_SPIN` (dönüş miktarı),
+  `INTRO_AXIS` (çapraz dönüş ekseni).
+- Sondaki çevirme: `DRAG_SPEED`.
 - `BOX_SCALE` — kutunun boyutu; `L.boxEndX` — sağa gideceği mesafe.
 - Hap düşüşü: `RELEASE` (ağızdan çıkış anı), `GRAVITY`, `VEL_KEEP` (kutudan alınan hız),
   `TOWARD_CAM` (öne doğru hız), `TUMBLE` (takla hızı).

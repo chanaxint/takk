@@ -63,15 +63,21 @@ const INTRO_DUR = 1.4;
 const INTRO_SCALE = 2.1;
 const INTRO_TOP_Y = -0.35; // kutunun üst kenarının dünya y'si (ekranın alt-ortası)
 const INTRO_SPIN = Math.PI * 2; // açılıştan şimdiki pozuna dönerken attığı tur
+// çapraz dönüş ekseni (dikeyden ~37° yatık); kutu kendi merkezi etrafında döner
+const INTRO_AXIS = new THREE.Vector3(0.75, 1, 0).normalize();
 const boxRoot = new THREE.Group();
 boxRoot.rotation.y = BOX_YAW;
+const introSpin = new THREE.Group(); // açılıştaki çapraz dönüş (kutu merkezinde)
 const pivot = new THREE.Group();
-boxRoot.add(pivot);
+boxRoot.add(introSpin);
+introSpin.add(pivot);
 scene.add(boxRoot);
 
 const pillRoot = new THREE.Group(); // pozisyon + ölçek
 const pillSpin = new THREE.Group(); // dönüş
-pillRoot.add(pillSpin);
+const pillDrag = new THREE.Group(); // sondaki fareyle/parmakla çevirme
+pillRoot.add(pillDrag);
+pillDrag.add(pillSpin);
 pillRoot.visible = false;
 scene.add(pillRoot);
 
@@ -117,7 +123,7 @@ const bubbles = (() => {
 // fallT: devrilme başladığından beri geçen süre (zaman çizelgesi birimi)
 // settle: 0 = hap serbest düşüyor, 1 = hap kameraya yerleşti
 // pillX / pillZ: hap yerleştikten sonraki yatay konum ve derinlik
-const state = { camY: 0, fallT: -1, settle: 0, pillX: 0, pillZ: 0 };
+const state = { camY: 0, fallT: -1, settle: 0, pillX: 0, pillY: 0, pillZ: 0, introAngle: 0, dragOK: 0 };
 const BOX = { w: 1, h: 1.9, d: 0.6 };
 const L = {}; // ekran boyutuna bağlı yerleşim değerleri
 
@@ -139,15 +145,21 @@ function computeLayout() {
   // devrildikten sonra sol ucu da ekranda kalsın
   const maxRight = halfW - BOX.w * 0.65;
   const minRight = -halfW + BOX.h + BOX.w * 0.5 + 0.2;
-  L.boxEndX = Math.max(Math.min(halfW * 0.85, maxRight), Math.min(minRight, maxRight));
+  L.boxEndX = Math.max(Math.min(halfW * 0.5, 2.6, maxRight), Math.min(minRight, maxRight));
   L.pillSide = Math.min(halfW * 0.32, 1.6); // bilgi yazıları açıkken hap'ın kayması
   if (aspect < 0.8) L.pillSide = 0;
 
   computeRelease();
 
   // Son yaklaşmada hap ekranın ~%80'ini doldursun
-  const fit = 0.8 * 2 * tan * Math.min(aspect, 1);
+  // masaüstünde hap ekran yüksekliğinin ~%70'i, sağa kayık (solda yazı);
+  // mobilde genişliğin ~%75'i, biraz yukarıda (altta yazı)
+  const wide = aspect >= 1;
+  const fit = wide ? 0.7 * 2 * tan : 0.75 * 2 * tan * aspect;
   L.fillDist = (1.9 * PILL_MID_SCALE) / fit;
+  const halfHd = L.fillDist * tan; // hap derinliğinde görünen yarı yükseklik
+  L.finalX = wide ? halfHd * aspect * 0.4 : 0;
+  L.finalY = wide ? 0 : halfHd * 0.22;
 
   return { w, h };
 }
@@ -170,9 +182,9 @@ function resize() {
 ------------------------------------------------------------------ */
 const FALL_START = INTRO_DUR + 1.6; // kutunun devrilmeye başladığı an
 const FALL_DUR = 0.7; // devrilme süresi
-const SLIDE_START = 0.3; // hap ağza doğru kaymaya başlar (fallT)
-const RELEASE = 0.52; // hap ağızdan çıkar (fallT)
-const HANDOFF = 0.57; // kamera hapı takibe başlar (fallT), çıkıştan hemen sonra
+const SLIDE_START = 0.38; // hap ağza doğru kaymaya başlar (fallT)
+const RELEASE = 0.6; // hap ağızdan tamamen çıkar (fallT, kutu ~57° eğik)
+const HANDOFF = 0.65; // kamera hapı takibe başlar (fallT), çıkıştan hemen sonra
 const DESCENT_DUR = 4.6;
 const CAM_RAMP = 0.3; // kamera bu sürede hızlanıp hapın düşüş hızını yakalar
 const CAM_RAMP_DIST = (DESCENT * CAM_RAMP) / DESCENT_DUR; // rampa sonunda hız eşleşsin
@@ -181,7 +193,7 @@ const TERMINAL = (2 * DESCENT) / DESCENT_DUR; // = kameranın rampa sonundaki h�
 const DRAG = GRAVITY / TERMINAL;
 const VEL_KEEP = 0.45; // kutudan devralınan hızın oranı (sürtünme payı)
 const TUMBLE = 5; // düşerken takla hızı (rad / birim)
-const TOWARD_CAM = 4; // ağızdan çıkarken öne (kameraya) doğru hız: kutunun arkasında kalmasın
+const TOWARD_CAM = 1.5; // ağızdan çıkarken öne (kameraya) doğru hız: kutunun arkasında kalmasın
 
 const fallEase = gsap.parseEase('power3.in');
 const boxAngleAt = (ft) => (Math.PI / 2) * fallEase(THREE.MathUtils.clamp(ft / FALL_DUR, 0, 1));
@@ -211,11 +223,11 @@ function attachedPose(ft, outPos, outQuat) {
   ghostRoot.updateMatrixWorld(true);
 
   const r = 0.95 * PILL_START_SCALE;
-  const inY = BOX.h / 2 - r - 0.1; // ağza yakın, kutunun içinde
-  const outY = BOX.h / 2 + r * 0.6; // ağızdan çıkış anı
+  const inY = BOX.h / 2 - r - 0.1; // ağza yakın, tamamen kutunun içinde
+  const outY = BOX.h / 2 + r + 0.02; // ağızdan tamamen çıkmış
   const k = THREE.MathUtils.clamp((ft - SLIDE_START) / (RELEASE - SLIDE_START), 0, 1);
-  // ön yüze yakın dursun (z), ağızdan çıkınca kutunun önüne düşsün
-  outPos.copy(ghostHolder.localToWorld(_v.set(0, inY + (outY - inY) * k * k, BOX.d * 0.18)));
+  // kutunun ekseni boyunca, ağzın tam ortasından kayarak çıkar
+  outPos.copy(ghostHolder.localToWorld(_v.set(0, inY + (outY - inY) * k * k, 0)));
   ghostHolder.getWorldQuaternion(outQuat);
 }
 
@@ -270,7 +282,7 @@ function updatePill() {
   // kamera takibine yumuşak geçiş: fizikten hedef poza karışım
   pillRoot.position.set(
     THREE.MathUtils.lerp(_fp.x, state.pillX, s),
-    THREE.MathUtils.lerp(_fp.y, state.camY, s),
+    THREE.MathUtils.lerp(_fp.y, state.camY + state.pillY, s),
     THREE.MathUtils.lerp(_fp.z, state.pillZ, s)
   );
   pillRoot.quaternion.slerpQuaternions(_fq, ID_QUAT, s);
@@ -344,8 +356,10 @@ Promise.all([load('models/box.web.glb'), load('models/pill.web.glb')]).then(([bo
 function initPose() {
   boxRoot.position.set(L.boxStartX, L.introY, 0);
   boxRoot.scale.setScalar(INTRO_SCALE);
-  boxRoot.rotation.y = BOX_YAW + INTRO_SPIN;
-  pivot.position.set(-BOX.w / 2, GROUND, 0);
+  boxRoot.rotation.y = 0;
+  // dönüş merkezi kutunun ortası; pivot ona göre konumlanır
+  introSpin.position.set(0, GROUND + BOX.h / 2, 0);
+  pivot.position.set(-BOX.w / 2, -BOX.h / 2, 0);
   pivot.rotation.z = 0;
   pillRoot.scale.setScalar(PILL_START_SCALE);
 }
@@ -378,7 +392,9 @@ function buildTimeline() {
   /* --- 0) Açılış: büyük kutu dönerek küçülür ve yerine oturur --- */
   tl.to('#hero', { autoAlpha: 0, y: -40, duration: 0.5 }, 0)
     .to('#scrollHint', { autoAlpha: 0, duration: 0.3 }, 0)
-    .fromTo(boxRoot.rotation, { y: BOX_YAW + INTRO_SPIN }, { y: BOX_YAW, duration: INTRO_DUR, ease: 'power2.inOut' }, 0)
+    // başta tam karşıdan bakar (yaw 0), çapraz eksende bir tur dönerek açılı pozuna geçer
+    .fromTo(boxRoot.rotation, { y: 0 }, { y: BOX_YAW, duration: INTRO_DUR, ease: 'power2.inOut' }, 0)
+    .fromTo(state, { introAngle: INTRO_SPIN }, { introAngle: 0, duration: INTRO_DUR, ease: 'power2.inOut' }, 0)
     .fromTo(boxRoot.scale, { x: INTRO_SCALE, y: INTRO_SCALE, z: INTRO_SCALE }, { x: 1, y: 1, z: 1, duration: INTRO_DUR, ease: 'power2.inOut' }, 0)
     .fromTo(boxRoot.position, { y: () => L.introY }, { y: 0, duration: INTRO_DUR, ease: 'power2.inOut' }, 0)
     .fromTo(ground.material, { opacity: 0 }, { opacity: 0.12, duration: 0.5 }, INTRO_DUR - 0.5)
@@ -408,14 +424,15 @@ function buildTimeline() {
     .to(pillRoot.scale, { x: PILL_MID_SCALE, y: PILL_MID_SCALE, z: PILL_MID_SCALE, duration: 1.4, ease: 'power2.out' }, DS)
     // iniş pozu: hafif eğik, böylece dönerken kalınlığı görünür
     .to(pillSpin.rotation, { x: -PILL_TILT, duration: 1.2, ease: 'sine.inOut' }, DS)
-    .fromTo('#dropCaption', { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.4 }, FALL_START + 0.6)
-    .to('#dropCaption', { autoAlpha: 0, y: -30, duration: 0.4 }, DS + 0.9)
+    // "Tanışın" yazısı ilk bilgi gelmeden tamamen kaybolur (üst üste binmesin)
+    .fromTo('#dropCaption', { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.3 }, FALL_START + 0.3)
+    .to('#dropCaption', { autoAlpha: 0, y: -30, duration: 0.3 }, DS + 0.1)
     .to('#bgWord', { autoAlpha: 0, duration: 0.6 }, DS);
 
   // bilgiler sırayla sol/sağ; hap metnin karşı tarafına kayar
   const slot = DESCENT_DUR / infos.length;
   infos.forEach((el, i) => {
-    const t = DS + 0.3 + i * slot;
+    const t = DS + 0.5 + i * slot;
     const isLeft = el.classList.contains('info--left');
     const fromX = isLeft ? -50 : 50;
     tl.fromTo(el, { autoAlpha: 0, x: fromX }, { autoAlpha: 1, x: 0, duration: 0.3, ease: 'power2.out' }, t)
@@ -427,11 +444,13 @@ function buildTimeline() {
 
   /* --- 5) Hap düzleşip ekrana yaklaşır --- */
   const AP = DS + DESCENT_DUR + 0.1;
-  tl.to(state, { pillX: 0, duration: 0.6, ease: 'sine.inOut' }, AP)
+  tl.to(state, { pillX: () => L.finalX, pillY: () => L.finalY, duration: 1.2, ease: 'power2.inOut' }, AP)
     // son tam takla ile yüzü kameraya döner (tüm açılar 2π'nin katı = düz)
     .to(pillSpin.rotation, { x: -TAU, duration: 1.2, ease: 'power2.out' }, AP)
     .to(state, { pillZ: () => L.camDist - L.fillDist, duration: 1.2, ease: 'power2.inOut' }, AP + 0.05)
     .fromTo('#finale', { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.4 }, AP + 0.75)
+    // sona gelince hap tutulup çevrilebilir
+    .fromTo(state, { dragOK: 0 }, { dragOK: 1, duration: 0.01, immediateRender: false }, AP + 1.1)
     .to({}, { duration: 0.3 }); // sonda küçük bir bekleme
 
   /* --- 3) Hap devrilen kutunun içinden kayıp düşer (fizik: updatePill) ---
@@ -451,6 +470,61 @@ window.addEventListener('pointermove', (e) => {
   mouse.y = (e.clientY / window.innerHeight) * 2 - 1;
 });
 
+/* ------------------------------------------------------------------
+   Sonda hapı tutup çevirme (ataletli)
+------------------------------------------------------------------ */
+const drag = { active: false, x: 0, y: 0, yaw: 0, pitch: 0, vYaw: 0, vPitch: 0 };
+const DRAG_SPEED = 0.008; // piksel başına radyan
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (state.dragOK < 1) return;
+  drag.active = true;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  drag.vYaw = drag.vPitch = 0;
+  canvas.setPointerCapture(e.pointerId);
+  stage.classList.add('is-dragging');
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag.active) return;
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  drag.vYaw = dx * DRAG_SPEED;
+  // dokunmatikte dikey hareket sayfayı kaydırır; yalnız fareyle eğilir
+  drag.vPitch = e.pointerType === 'mouse' ? dy * DRAG_SPEED : 0;
+  drag.yaw += drag.vYaw;
+  drag.pitch += drag.vPitch;
+});
+const endDrag = () => {
+  drag.active = false;
+  stage.classList.remove('is-dragging');
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+const _dq = new THREE.Quaternion();
+function updateDrag() {
+  stage.classList.toggle('is-draggable', state.dragOK >= 1);
+  if (state.dragOK < 1) {
+    // sahneden çıkınca hap normal pozuna döner
+    drag.active = false;
+    drag.yaw *= 0.9;
+    drag.pitch *= 0.9;
+  } else if (!drag.active) {
+    // bırakınca atalet ile dönmeye devam eder, yavaşça durur
+    drag.vYaw *= 0.94;
+    drag.vPitch *= 0.94;
+    drag.yaw += drag.vYaw;
+    drag.pitch += drag.vPitch;
+  }
+  // dünya eksenlerinde: önce yatay (y), sonra dikey (x) çevirme
+  pillDrag.quaternion.setFromAxisAngle(AXIS_X, drag.pitch);
+  _dq.setFromAxisAngle(AXIS_Y, drag.yaw);
+  pillDrag.quaternion.multiply(_dq);
+}
+
 const clock = new THREE.Clock();
 const bgWord = document.getElementById('bgWord');
 
@@ -466,7 +540,9 @@ function tick() {
   sun.position.set(-3, state.camY + 6, 5);
   sun.target.position.set(0, state.camY, 0);
 
+  introSpin.quaternion.setFromAxisAngle(INTRO_AXIS, state.introAngle);
   updatePill();
+  updateDrag();
 
   // havada süzülme hissi
   pillSpin.position.y = state.camY < -0.5 ? Math.sin(t * 1.6) * 0.04 : 0;
