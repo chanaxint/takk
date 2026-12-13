@@ -91,7 +91,7 @@ body.is-loading { overflow: hidden; }
 /* ---------- Scroll bölümü ---------- */
 .takk-scroll {
   position: relative;
-  height: 900vh; /* animasyon uzunluğu */
+  height: 1000vh; /* animasyon uzunluğu */
   background: linear-gradient(180deg, var(--paper) 0%, var(--mint-50) 45%, var(--mint-100) 100%);
 }
 
@@ -127,6 +127,7 @@ body.is-loading { overflow: hidden; }
   line-height: 1;
   color: var(--mint-100);
   user-select: none;
+  opacity: 0; /* açılıştan sonra belirir */
   will-change: transform, opacity;
 }
 
@@ -146,12 +147,13 @@ body.is-loading { overflow: hidden; }
 }
 
 .hero {
-  left: clamp(16px, 6vw, 96px);
-  bottom: 14vh;
-  max-width: 440px;
+  left: 16px;
+  right: 16px;
+  top: clamp(84px, 13vh, 140px);
+  text-align: center;
 }
 .hero__title {
-  font-size: clamp(40px, 5.4vw, 80px);
+  font-size: clamp(40px, 6.2vw, 104px);
   line-height: .98;
   letter-spacing: -0.04em;
   font-weight: 800;
@@ -278,7 +280,6 @@ body.is-loading { overflow: hidden; }
   }
   .info--right { top: 12vh; bottom: auto; }
   .info p { font-size: 15px; }
-  .hero { bottom: 10vh; right: 16px; }
   .drop-caption { top: 14vh; right: 16px; }
   .progress, .scroll-hint { display: none; }
 }

@@ -16,11 +16,13 @@ Farklı port için (PowerShell): `$env:PORT=8080; npm run dev`
 
 ## Sahne akışı (scroll ile)
 
-1. **Hero** — kutu ekranın ortasında dik durur, arkada dev "takk" yazısı.
-2. **Kutu sağa kayar**, çekilirken hafif geriye yatar, sonra **yan devrilir** (küçük sekme ile).
-3. **Tablet kutunun ağzından** madeni para gibi yuvarlanarak çıkar ve boşluğa düşer.
-4. **Sayfa aşağı iner**, tablet dönerek eşlik eder; bilgiler sırayla solda/sağda belirir,
-   tablet her seferinde metnin karşı tarafına kayar.
+0. **Açılış** — kutunun üst kısmı ekranın alt ortasında, büyük ve tam karşıdan; üstünde slogan.
+   Scroll'la kutu bir tur dönerek küçülür ve yerine oturur, arkada dev "takk" yazısı belirir.
+1. **Kutu sağa kayar**, çekilirken hafif geriye yatar.
+2. **Kutu yan devrilir** (küçük sekme ile).
+3. **Tablet devrilen kutunun içinden düşer** — kutuyla birlikte döner, ağızdan kayar, kutunun hızını
+   alıp yerçekimiyle takla atarak aşağı düşer. Kamera onu yakalar.
+4. **Sayfa aşağı iner**, tablet her bilgi metninde tam 360° döner; bilgiler sırayla solda/sağda belirir.
 5. **Tablet düzleşir ve ekrana yaklaşır** — "Tek tablet. Tam ferahlık."
 
 Devamı (`section.next`) sonra tasarlanacak.
@@ -39,9 +41,11 @@ Devamı (`section.next`) sonra tasarlanacak.
 ## Ayar noktaları (`js/main.js`)
 
 - Zamanlama: `buildTimeline()` içindeki sayılar zaman çizelgesi konumlarıdır (toplam ~10 birim).
-- `L.boxEndX` — kutunun sağa gideceği mesafe.
+- Açılış: `INTRO_SCALE` (büyüklük), `INTRO_TOP_Y` (kutu üst kenarının yüksekliği), `INTRO_SPIN` (dönüş miktarı).
+- `BOX_SCALE` — kutunun boyutu; `L.boxEndX` — sağa gideceği mesafe.
+- Hap düşüşü: `RELEASE` (ağızdan çıkış anı), `GRAVITY`, `VEL_KEEP` (kutudan alınan hız),
+  `TOWARD_CAM` (öne doğru hız), `TUMBLE` (takla hızı).
 - `DESCENT` — aşağı iniş mesafesi.
-- `BOX_SCALE` — kutunun boyutu.
 - `PILL_START_SCALE` / `PILL_MID_SCALE` — tabletin kutudan çıkarkenki ve inişteki boyutu.
-- Tablet her bilgi metninde tam 360° döner; dönüş açıları hep 2π katlarında biter.
 - Bilgi metinleri `index.html` içindeki `.info` elemanlarıdır; sayı değişirse zamanlama otomatik bölünür.
+- `?debug` ile açınca scroll yumuşatması kapanır ve zaman çizelgesi `window.takkTimeline` olarak erişilebilir.
